@@ -53,6 +53,24 @@ module.exports = (sequelize, DataTypes) => {
       allowNull: false,
       defaultValue: true,
     },
+    // Which time slots are open for booking. NULL (the default, and what every
+    // existing row has) means "full display": all slots are bookable. Otherwise
+    // it holds 1-6 slots, stored comma-separated and exposed as an array.
+    bookingSlots: {
+      type: DataTypes.STRING,
+      allowNull: true,
+      defaultValue: null,
+      get() {
+        const v = this.getDataValue('bookingSlots');
+        return v ? v.split(',') : null;
+      },
+      set(val) {
+        this.setDataValue(
+          'bookingSlots',
+          Array.isArray(val) && val.length > 0 ? val.join(',') : null,
+        );
+      },
+    },
     workingStatusMessage: {
       type: DataTypes.STRING,
       allowNull: true,

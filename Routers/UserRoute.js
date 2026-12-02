@@ -11,11 +11,12 @@ const {
   allUserFinder,
   userPasswordUpdate,
   confirmUser,
+  verifyStudentByEmail,
   deleteUsersByYear,
   contactUs
 } = require("../Controllers/userController");
 // const {checkRole} = require('../middleware/CheckRole.js')
-// const {authenticateToken} = require('../Auth/Auth.js')
+const {authenticateToken} = require('../Auth/Auth.js')
 const userRoute = express.Router();
 
 userRoute.post("/createUser", createUser);
@@ -28,6 +29,7 @@ userRoute.post("/userPasswordResetRequest", userPasswordResetRequest);
 userRoute.post("/userPasswordReset/:userId", userPasswordUpdate);
 userRoute.get("/allUsers", allUserFinder);
 userRoute.post("/studentConfirmation/:userId", confirmUser);  
+userRoute.post("/verifyStudentByEmail", authenticateToken, verifyStudentByEmail);
 userRoute.post("/deleteOldRecord", deleteUsersByYear);  
 userRoute.post("/contactUs", contactUs );  
 

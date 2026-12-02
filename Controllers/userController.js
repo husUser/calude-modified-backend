@@ -1,6 +1,6 @@
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
-const { User, Professor, Booking } = require("../models");
+const { User, Professor, Booking, sequelize } = require("../models");
 const nodemailer = require("nodemailer");
 const { Op } = require("sequelize");
 
@@ -690,6 +690,41 @@ const userPasswordUpdate = async (req, res) => {
   }
 };
 
+// Super admin only: verify an account by email when the guide cannot confirm it.
+// The role comes from the verified token, never from the request body.
+const verifyStudentByEmail = async (req, res) => {
+  if (Number(req.user && req.user.userRole) !== 4) {
+    return res.status(403).json({ errors: ["Only a super admin can verify users."] });
+  }
+  const email = typeof req.body.email === "string" ? req.body.email.trim() : "";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ errors: ["Enter a valid email address."] });
+  }
+  try {
+    // case-insensitive match on any database
+    const user = await User.findOne({
+      where: sequelize.where(sequelize.fn("lower", sequelize.col("email")), email.toLowerCase()),
+    });
+    if (!user) {
+      return res.status(404).json({ errors: ["No user found with this email."] });
+    }
+    const who = `${user.firstName} ${user.lastName}`.trim();
+    if (user.verification) {
+      return res.status(200).json({
+        alreadyVerified: true,
+        message: `${who} (${user.email}) is already verified.`,
+      });
+    }
+    await user.update({ verification: true });
+    // audit trail: who verified whom
+    console.log(`[verify] super admin ${req.user.userEmail || req.user.userId} verified ${user.email}`);
+    return res.status(200).json({ message: `${who} (${user.email}) has been verified.` });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ errors: ["An error occurred while verifying the user."] });
+  }
+};
+
 const confirmUser = async (req, res) => {
   const { userId } = req.params;
   console.log(userId);
@@ -818,6 +853,7 @@ const contactUs = async (req, res) => {
 };
 
 module.exports = {
+  verifyStudentByEmail,
   createUser,
   userLogIn,
   userProfileUpdate,

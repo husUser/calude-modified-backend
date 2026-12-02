@@ -1,5 +1,6 @@
 
 const { Equipment,User } = require('../models'); 
+const { normalizeBookingSlots } = require('../utils/bookingSlots');
 
 
 const addEquipment = async (req, res) => {
@@ -11,8 +12,14 @@ const addEquipment = async (req, res) => {
     maxBookingsPerTwoWeeks,
     operatorId,
     workingStatus,
+    bookingSlots,
   } = req.body;
 
+  // Optional. Missing / empty = full display (the original behaviour).
+  const slotCheck = normalizeBookingSlots(bookingSlots);
+  if (slotCheck.error) {
+    return res.status(400).json({ message: slotCheck.error });
+  }
 
   try {
     // Fetch operator details based on the operatorId
@@ -34,7 +41,8 @@ const addEquipment = async (req, res) => {
       operatorEmail: operator.email,
       operatorPhoneNumber: operator.mobileNumber,
       workingStatus,
-      operatorUserID:operatorId
+      operatorUserID:operatorId,
+      bookingSlots: slotCheck.slots,
     });
 
     res.status(201).json({
@@ -247,4 +255,54 @@ const deleteEquipment = async (req, res) => {
   };
 
 
-  module.exports = { addEquipment,updateEquipmentWorkingStatus,getAllEquipments,getEquipmentById,deleteEquipment,getOperator,transferOperator };
+  // PATCH /equipments/updateBookingSlots   { equipmentId, bookingSlots }
+  // Changes which time slots are open for booking. bookingSlots is an array of
+  // 1-6 slots, or empty/null for full display. Allowed for the operator
+  // currently assigned to the equipment, and for admins / super-admins. The
+  // caller's identity comes from the verified token (req.user).
+  // Existing bookings are never touched; they stay booked even if their slot
+  // is no longer open for new bookings.
+  const updateBookingSlots = async (req, res) => {
+    const { equipmentId, bookingSlots } = req.body;
+    const role = Number(req.user && req.user.userRole);
+    const callerId = req.user && req.user.userId;
+
+    if (!equipmentId) {
+      return res.status(400).json({ message: "equipmentId is required" });
+    }
+
+    const slotCheck = normalizeBookingSlots(bookingSlots);
+    if (slotCheck.error) {
+      return res.status(400).json({ message: slotCheck.error });
+    }
+
+    try {
+      const equipment = await Equipment.findByPk(equipmentId);
+      if (!equipment) {
+        return res.status(404).json({ message: "Equipment not found" });
+      }
+
+      const isAdmin = role === 3 || role === 4;
+      const isAssignedOperator =
+        role === 1 && !!callerId && equipment.operatorUserID === callerId;
+      if (!isAdmin && !isAssignedOperator) {
+        return res.status(403).json({
+          message: "Only the operator assigned to this equipment can change its slot timings.",
+        });
+      }
+
+      await equipment.update({ bookingSlots: slotCheck.slots });
+
+      res.status(200).json({
+        message: "Slot timings updated successfully",
+        data: equipment,
+      });
+    } catch (error) {
+      res.status(500).json({
+        message: "Failed to update slot timings",
+        error: error.message,
+      });
+    }
+  };
+
+  module.exports = { addEquipment,updateEquipmentWorkingStatus,getAllEquipments,getEquipmentById,deleteEquipment,getOperator,transferOperator,updateBookingSlots };

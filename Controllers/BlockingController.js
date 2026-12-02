@@ -1,8 +1,26 @@
-const { Blocking } = require('../models'); 
+const { Blocking, Equipment } = require('../models');
+const { ALL_SLOTS } = require('../utils/bookingSlots');
+
+// Who may manage blocks. The caller's identity comes from the verified token.
+//  - Admin / super-admin (3, 4): any block, including "all equipment".
+//  - Operator (1): only blocks for equipment assigned to them.
+const isAdminRole = (req) => [3, 4].includes(Number(req.user && req.user.userRole));
+const isOperatorRole = (req) => Number(req.user && req.user.userRole) === 1;
+const operatesEquipment = async (req, equipmentId) => {
+  if (!equipmentId) return false;
+  const eq = await Equipment.findByPk(equipmentId);
+  return !!eq && !!req.user.userId && eq.operatorUserID === req.user.userId;
+};
 // day type should be  = Feb 8  three first letter with
 
 const BlockingInputs = async (req, res) => {
   const { blockingMonth, blockingNumber, blockingMessage } = req.body;
+  // optional: block one equipment only; empty = all equipment (admins only)
+  const equipmentId = req.body.equipmentId ? String(req.body.equipmentId) : null;
+  // optional: block only a range of time slots on that day (slotStart..slotEnd)
+  const slotStart = req.body.slotStart ? String(req.body.slotStart) : null;
+  const slotEnd = req.body.slotEnd ? String(req.body.slotEnd) : null;
+  const isSlotBlock = !!(slotStart || slotEnd);
   const errors = [];
 
   // Helper function for input validation
@@ -10,7 +28,22 @@ const BlockingInputs = async (req, res) => {
     // Check for missing fields
     if (!blockingMessage || !blockingNumber || !blockingMonth) {
       errors.push("All fields are required.");
-    } 
+    }
+    if (isSlotBlock) {
+      const a = ALL_SLOTS.indexOf(slotStart);
+      const z = ALL_SLOTS.indexOf(slotEnd);
+      if (!slotStart || !slotEnd || a < 0 || z < 0) {
+        errors.push("Choose a valid start and end time slot.");
+      } else if (a > z) {
+        errors.push("The end slot cannot be earlier than the start slot.");
+      }
+      if (!equipmentId) {
+        errors.push("Select the equipment whose slots you want to block.");
+      }
+      if (typeof blockingMessage === "string" && blockingMessage.trim().length > 60) {
+        errors.push("The reason can be at most 60 characters.");
+      }
+    }
   };
 
   // Run validation
@@ -22,11 +55,44 @@ const BlockingInputs = async (req, res) => {
   }
 
   try {
+    if (equipmentId && !(await Equipment.findByPk(equipmentId))) {
+      return res.status(404).json({ errors: ["Equipment not found."] });
+    }
+    if (!isAdminRole(req)) {
+      if (!isOperatorRole(req)) {
+        return res.status(403).json({ errors: ["You are not Authorized"] });
+      }
+      if (!equipmentId) {
+        return res.status(403).json({ errors: ["Select the equipment you want to block."] });
+      }
+      if (!(await operatesEquipment(req, equipmentId))) {
+        return res.status(403).json({ errors: ["You can only block equipment assigned to you."] });
+      }
+    }
+
+    // The same date (or the same slots) cannot be blocked twice for the same equipment
+    const sameDay = await Blocking.findAll({
+      where: { blockingMonth, blockingNumber: String(blockingNumber), equipmentId },
+    });
+    const newA = isSlotBlock ? ALL_SLOTS.indexOf(slotStart) : 0;
+    const newZ = isSlotBlock ? ALL_SLOTS.indexOf(slotEnd) : ALL_SLOTS.length - 1;
+    const clash = sameDay.some((b) => {
+      if (!b.slotStart) return true; // a whole-day block already covers it
+      if (!isSlotBlock) return false; // whole-day block over slot blocks is allowed
+      return newA <= ALL_SLOTS.indexOf(b.slotEnd) && newZ >= ALL_SLOTS.indexOf(b.slotStart);
+    });
+    if (clash) {
+      return res.status(400).json({ errors: ["This date or slot is already blocked for the selected equipment."] });
+    }
+
     // Create the blocking record
     const BlockingInputsSaving = await Blocking.create({
-      blockingMessage,
+      blockingMessage: isSlotBlock ? String(blockingMessage).trim() : blockingMessage,
       blockingNumber,
       blockingMonth,
+      equipmentId,
+      slotStart,
+      slotEnd,
     });
 
     return res.status(200).json({
@@ -35,6 +101,9 @@ const BlockingInputs = async (req, res) => {
         blockingMessage: BlockingInputsSaving.blockingMessage,
         blockingMonth: BlockingInputsSaving.blockingMonth,
         blockingNumber: BlockingInputsSaving.blockingNumber,
+        equipmentId: BlockingInputsSaving.equipmentId,
+        slotStart: BlockingInputsSaving.slotStart,
+        slotEnd: BlockingInputsSaving.slotEnd,
       },
     });
   } catch (err) {
@@ -66,6 +135,13 @@ const DeleteBlocking = async (req, res) => {
       }
   
   
+      if (!isAdminRole(req)) {
+        const mine = isOperatorRole(req) && (await operatesEquipment(req, BlockingInfo.equipmentId));
+        if (!mine) {
+          return res.status(403).json({ errors: ["You are not Authorized"] });
+        }
+      }
+
       // Perform the deletion of the specific blocking entry
       await Blocking.destroy({
         where: {

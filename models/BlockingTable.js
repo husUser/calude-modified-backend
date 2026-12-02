@@ -33,6 +33,25 @@ module.exports = (sequelize, DataTypes) => {
         allowNull: false,
       }
       ,
+      // Which equipment the block applies to. NULL (every block created before
+      // this column existed) means ALL equipment.
+      equipmentId: {
+        type: DataTypes.UUID,
+        allowNull: true,
+        defaultValue: null,
+      },
+      // Optional slot range (inclusive) for a single-cell / slot block, for
+      // example 10AM-11AM to 12PM-1PM. NULL means the whole day is blocked.
+      slotStart: {
+        type: DataTypes.STRING,
+        allowNull: true,
+        defaultValue: null,
+      },
+      slotEnd: {
+        type: DataTypes.STRING,
+        allowNull: true,
+        defaultValue: null,
+      },
       blockingMessage: {
         type: DataTypes.ENUM(
           'Public Holiday',

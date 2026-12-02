@@ -1,7 +1,8 @@
 
 const { Op } = require('sequelize');
-const { Equipment ,Booking,User,Result,Professor,Report } = require('../models');
+const { Equipment ,Booking,User,Result,Professor,Report,Blocking } = require('../models');
 const { getActivePeriod, isDateInActivePeriod, isWeekendDate } = require('../utils/bookingPeriod');
+const { ALL_SLOTS } = require('../utils/bookingSlots');
 const { buildReportRows } = require('../utils/reportSnapshot');
 
 
@@ -135,6 +136,45 @@ const bookEquipment = async (req, res) => {
     if (!equipment) {
       await t.rollback();
       return res.status(404).json({ message: "Equipment not found." });
+    }
+
+    // A date blocked for this equipment (or for all equipment) cannot be
+    // booked, whatever the client sent. Blocks repeat by month and day, the
+    // same way the booking table shows them.
+    const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const blocks = (await Blocking.findAll()).filter(
+      (bl) => !bl.equipmentId || bl.equipmentId === equipment.equipmentId,
+    );
+    for (const b of bookings) {
+      const [, mm, dd] = b.slotDate.split('-');
+      const slotIdx = ALL_SLOTS.indexOf(b.timeSlot);
+      const hit = blocks.find(
+        (bl) =>
+          bl.blockingMonth === MONTHS[Number(mm) - 1] &&
+          Number(bl.blockingNumber) === Number(dd) &&
+          // whole-day block, or this slot is inside the blocked slot range
+          (!bl.slotStart ||
+            (slotIdx >= ALL_SLOTS.indexOf(bl.slotStart) && slotIdx <= ALL_SLOTS.indexOf(bl.slotEnd))),
+      );
+      if (hit) {
+        await t.rollback();
+        return res.status(400).json({
+          message: `${b.slotDate} is blocked for this equipment (${hit.blockingMessage}).`,
+        });
+      }
+    }
+
+    // Equipment that only opens some time slots (bookingSlots set) cannot be
+    // booked in any other slot, whatever the client sent. NULL = full display.
+    const openSlots = equipment.bookingSlots;
+    if (openSlots) {
+      const closed = bookings.find((b) => !openSlots.includes(b.timeSlot));
+      if (closed) {
+        await t.rollback();
+        return res.status(400).json({
+          message: `${closed.timeSlot} is not open for booking on this equipment.`,
+        });
+      }
     }
 
     const user = await User.findOne({ where: { userID } });

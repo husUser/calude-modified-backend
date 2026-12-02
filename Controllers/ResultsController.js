@@ -49,6 +49,15 @@ const { Op } = require('sequelize');
 const AllBookingFinderFromResultForOperator = async (req, res) => {
   const { userId } = req.params;
 
+  // The list now carries students' email and phone numbers, so it is only
+  // served to the operator it belongs to (identity from the verified token,
+  // not the URL) or to an admin / super-admin.
+  const role = Number(req.user && req.user.userRole);
+  const isAdmin = role === 3 || role === 4;
+  if (!isAdmin && !(req.user && req.user.userId === userId)) {
+    return res.status(403).json({ errors: ["You are not Authorized"] });
+  }
+
   try {
       // Fetch all equipment assigned to the operator
       const equipment = await Equipment.findAll({
@@ -71,11 +80,10 @@ const AllBookingFinderFromResultForOperator = async (req, res) => {
               {
                   model: User,
                   as: 'User', // Including related User model
-                  attributes: ['firstName', 'instituteId'], // Only select specific fields
+                  attributes: ['firstName', 'instituteId', 'email', 'mobileNumber'], // Only select specific fields
               },
           ],
       });
-console.log(results)
       // Check if there are no results
       if (results.length === 0) {
           return res.status(200).json({ message: ["No Booking/result history found."] });
@@ -231,24 +239,30 @@ const UpdateVisibility = async(req,res)  =>{
 
 
 
-// Cancel one specific booking for a student.
-// findAllBookingForStudent (myBookings) reads from the Result table, so the
-// Result row must be deleted for it to disappear from myBookings. The
-// booking-status/quota logic (getBookingById, the quota count in
-// bookEquipment) reads from the Booking table, so that row must also be
-// deleted for the slot to free up in bookingTable. Result.bookingId is not
-// a real FK/association (see models/ResultTable.js), so both deletes are
-// done explicitly here, in one transaction so they either both succeed or
-// neither does.
-const cancelBookingByStudent = async (req, res) => {
-  const { userId, resultId } = req.params;
+// Delete one specific booking. Only the operator assigned to the booking's
+// equipment may do this (students can no longer cancel their own bookings).
+//
+// The operator's identity comes from the verified login token (req.user,
+// set by authenticateToken), never from the URL or body, so it cannot be
+// spoofed by sending a different id.
+//
+// myBookings / the operator dashboard read the Result table, while
+// bookingTable and the quota count read the Booking table. Result.bookingId
+// is not a real FK (see models/ResultTable.js), so both rows are deleted
+// explicitly, in one transaction so they either both go or neither does.
+// The Report snapshot table has no link to either and is left untouched.
+const cancelBookingByOperator = async (req, res) => {
+  const { resultId } = req.params;
+  const operatorUserId = req.user && req.user.userId;
+
+  if (!operatorUserId) {
+    return res.status(403).json({ errors: ["You are not Authorized"] });
+  }
 
   const t = await sequelize.transaction();
   try {
-    // Scoped by userId as well, matching StatusUpdateByStudent's existing
-    // ownership check — a student can only cancel their own booking.
     const resultToCancel = await Result.findOne({
-      where: { userId, resultId },
+      where: { resultId },
       transaction: t,
     });
 
@@ -257,11 +271,27 @@ const cancelBookingByStudent = async (req, res) => {
       return res.status(404).json({ errors: ["Booking not found."] });
     }
 
+    // The caller must be the operator currently assigned to this equipment.
+    const assignedEquipment = await Equipment.findOne({
+      where: {
+        equipmentId: resultToCancel.equipmentId,
+        operatorUserID: operatorUserId,
+      },
+      transaction: t,
+    });
+
+    if (!assignedEquipment) {
+      await t.rollback();
+      return res.status(403).json({
+        errors: ["Only the operator assigned to this equipment can delete this booking."],
+      });
+    }
+
     const { bookingId } = resultToCancel;
 
     if (bookingId) {
       await Booking.destroy({
-        where: { bookingId, userId },
+        where: { bookingId },
         transaction: t,
       });
     }
@@ -269,7 +299,7 @@ const cancelBookingByStudent = async (req, res) => {
     await resultToCancel.destroy({ transaction: t });
 
     await t.commit();
-    return res.status(200).json({ message: ["Booking cancelled successfully."] });
+    return res.status(200).json({ message: ["Booking deleted successfully."] });
   } catch (err) {
     await t.rollback();
     return res.status(500).json({ errors: [err.message] });
@@ -277,7 +307,7 @@ const cancelBookingByStudent = async (req, res) => {
 };
 
 
-  module.exports={StatusUpdateByStudent,statusUpdateByOperator,UpdateVisibility,AllBookingFinderFromResultForOperator,AllBookingFinderFromResultForStudent,cancelBookingByStudent}
+  module.exports={StatusUpdateByStudent,statusUpdateByOperator,UpdateVisibility,AllBookingFinderFromResultForOperator,AllBookingFinderFromResultForStudent,cancelBookingByOperator}
 
 
  

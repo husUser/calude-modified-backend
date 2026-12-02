@@ -9,6 +9,7 @@ const {ResultRouter} =require('./Routers/ResultsRoute.js')
 const {ClearanceRouter} =require('./Routers/ClearanceRoute.js')
 const {Notification} = require ('./Routers/Notification.js')
 const {ReportRouter} =require('./Routers/ReportRoute.js')
+const {AssistantRouter} =require('./Routers/AssistantRoute.js')
 
 // const {fileUploader}=require('./Routers/fileUploader.js')
 const AllRouters = express.Router();
@@ -23,6 +24,7 @@ AllRouters.use('/result',ResultRouter)
 AllRouters.use('/clear',ClearanceRouter)
 AllRouters.use('/notification',Notification)
 AllRouters.use('/report',ReportRouter)
+AllRouters.use('/assistant',AssistantRouter)
 // AllRouters.use('/files',fileUploader)
 
 module.exports={AllRouters} 

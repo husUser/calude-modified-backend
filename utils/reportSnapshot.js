@@ -8,12 +8,14 @@ const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 // True only for a real calendar date in YYYY-MM-DD form (rejects 2026-02-31).
 function isRealISODate(value) {
-  const m = ISO_DATE.exec(String(value || ''));
+  const m = ISO_DATE.exec(String(value || ""));
   if (!m) return false;
   const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
   const dt = new Date(Date.UTC(y, mo - 1, d));
   return (
-    dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d
+    dt.getUTCFullYear() === y &&
+    dt.getUTCMonth() === mo - 1 &&
+    dt.getUTCDate() === d
   );
 }
 
