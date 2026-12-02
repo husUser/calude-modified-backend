@@ -59,6 +59,23 @@ module.exports = (sequelize, DataTypes) => {
       allowNull: true,
       defaultValue: 'Results not collected',
     },
+    // Sample-batch bookings only (CHNS). All NULL for normal bookings.
+    sampleCount: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+    },
+    notifiedAt: {
+      type: DataTypes.DATE,
+      allowNull: true,
+    },
+    bringByDate: {
+      type: DataTypes.STRING,
+      allowNull: true,
+    },
+    notifyBatchId: {
+      type: DataTypes.UUID,
+      allowNull: true,
+    },
     visibility: {
       type: DataTypes.BOOLEAN,
       allowNull: true,

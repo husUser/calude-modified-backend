@@ -48,6 +48,7 @@ db.syncTablesInOrder = async () => {
     await db.Professor.sync({ alter: true });
     await db.Booking.sync({ alter: true });
     await db.Result.sync({ alter: true });
+    await db.BatchNotification.sync({ alter: true });
     await db.Blocking.sync({ alter: true });
     await db.Clearance.sync({ alter: true });
     await db.Notifications.sync({ alter: true });

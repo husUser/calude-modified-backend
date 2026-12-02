@@ -138,6 +138,13 @@ const bookEquipment = async (req, res) => {
       return res.status(404).json({ message: "Equipment not found." });
     }
 
+    // Sample-batch equipment (CHNS) has no slot table; it is booked by sample
+    // count through /api/batch/sampleBooking.
+    if (equipment.bookingType === 'batch') {
+      await t.rollback();
+      return res.status(400).json({ message: "This equipment is booked by sample count, not by slot." });
+    }
+
     // A date blocked for this equipment (or for all equipment) cannot be
     // booked, whatever the client sent. Blocks repeat by month and day, the
     // same way the booking table shows them.

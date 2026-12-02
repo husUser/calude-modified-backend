@@ -13,10 +13,27 @@ const addEquipment = async (req, res) => {
     operatorId,
     workingStatus,
     bookingSlots,
+    bookingType,
   } = req.body;
 
+  // Optional. Missing = a normal slot-table equipment (the original behaviour).
+  const type = bookingType === 'batch' ? 'batch' : 'normal';
+  if (bookingType && bookingType !== 'normal' && bookingType !== 'batch') {
+    return res.status(400).json({ message: 'Unknown booking type.' });
+  }
+  // A sample-batch equipment (CHNS) needs whole-number limits, because they
+  // are used as sample counts. Slot timings do not apply to it.
+  if (type === 'batch') {
+    const whole = (v) => /^\d+$/.test(String(v ?? '').trim()) && Number(v) > 0;
+    if (!whole(maxSamples) || !whole(maxBookingsPerTwoWeeks)) {
+      return res.status(400).json({
+        message: 'For sample-batch equipment, enter whole numbers for the per-person sample limit and the professor quota.',
+      });
+    }
+  }
+
   // Optional. Missing / empty = full display (the original behaviour).
-  const slotCheck = normalizeBookingSlots(bookingSlots);
+  const slotCheck = normalizeBookingSlots(type === 'batch' ? null : bookingSlots);
   if (slotCheck.error) {
     return res.status(400).json({ message: slotCheck.error });
   }
@@ -43,6 +60,7 @@ const addEquipment = async (req, res) => {
       workingStatus,
       operatorUserID:operatorId,
       bookingSlots: slotCheck.slots,
+      bookingType: type,
     });
 
     res.status(201).json({

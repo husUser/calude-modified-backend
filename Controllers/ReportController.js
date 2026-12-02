@@ -104,6 +104,7 @@ const getBookingReport = async (req, res) => {
         'professorEmail',
         'equipmentName',
         'operatorName',
+        'sampleCount',
       ],
       order: [
         ['bookedDate', 'ASC'],

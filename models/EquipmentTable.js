@@ -71,6 +71,15 @@ module.exports = (sequelize, DataTypes) => {
         );
       },
     },
+    // 'normal' = the usual slot table (every existing row). 'batch' = sample
+    // batch equipment such as CHNS: students enter a sample count instead of
+    // picking slots. maxSamples is then the per-person limit and
+    // maxBookingsPerTwoWeeks the professor's sample quota per calendar month.
+    bookingType: {
+      type: DataTypes.STRING,
+      allowNull: false,
+      defaultValue: 'normal',
+    },
     workingStatusMessage: {
       type: DataTypes.STRING,
       allowNull: true,

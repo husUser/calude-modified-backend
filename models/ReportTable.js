@@ -78,6 +78,11 @@ module.exports = (sequelize, DataTypes) => {
         type: DataTypes.STRING,
         allowNull: true,
       },
+      // Sample-batch bookings (CHNS) only; NULL for normal bookings.
+      sampleCount: {
+        type: DataTypes.INTEGER,
+        allowNull: true,
+      },
     },
     {
       timestamps: true,

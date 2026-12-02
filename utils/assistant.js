@@ -146,6 +146,9 @@ const greeting = (role) => {
   );
 };
 
+const OUT_OF_SCOPE_TEXT =
+  'I can only help with this portal: booking slots, the booking period and quota, equipment and operator information, and how to use the pages. Could you rephrase your question, or pick one of these?';
+
 // ---------- topics ----------
 // Each topic: keywords (scored by words matched) and an answer(ctx) function.
 const TOPICS = [
@@ -457,6 +460,12 @@ const TOPICS = [
       ),
   },
   {
+    id: 'sample_batch',
+    keywords: ['chns', 'sample batch', 'batch equipment', 'batch booking', 'bring your samples', 'bring my samples', 'sample count booking'],
+    answer: () =>
+      reply('Sample-batch equipment such as CHNS has no slot table. Choose it on the dashboard, enter how many samples you will bring (up to the per-person limit shown) and submit. Your professor\'s sample quota for the two-week booking period is shared by your lab, and you can keep booking until it is used up. When enough samples have gathered, the operator notifies bookings in the order they were made. You will get an email (check your spam folder too) and a "Bring your samples" message on My Bookings with the bring-by date. Only the operator can cancel a booking, so tell the operator if something changes.', ['How do I book a slot?', 'How do I see my bookings?'], [{ label: 'My Bookings', to: '/myBookings' }]),
+  },
+  {
     id: 'samples',
     keywords: ['sample*', 'how many samples', 'max sample*'],
     answer: () => reply('Each equipment lists a maximum number of samples per slot. Ask for the details of an equipment, such as "details of HPLC", to see it.', ['Which equipment is available?']),
@@ -471,6 +480,18 @@ const PRIVACY_KEYWORDS = [
   'other user*', 'other student*', 'someone s', 'lab mate*', 'labmate*', 'classmate*', 'password of',
   'their phone', 'his phone', 'her phone', 'their email', 'his email', 'her email',
 ];
+
+// Privacy guard, usable on its own: returns a refusal reply for questions about
+// other people's bookings or personal details, otherwise null. The controller runs
+// this BEFORE anything is sent to the AI helper.
+function privacyReply(message, role) {
+  const r = Number(role) || 0;
+  if (hits(normalize(message), PRIVACY_KEYWORDS) === 0) return null;
+  if (isOperator(r) || isAdmin(r)) {
+    return reply('I can\'t look up individual students or their bookings. For the equipment assigned to you, the Operator Dashboard shows each booking with the student\'s name, email and contact number.', ['How do I delete a booking?'], [{ label: 'Open Operator Dashboard', to: '/operatorList' }]);
+  }
+  return reply('Sorry, I can\'t share other people\'s booking or personal details. I can help with your own bookings, the booking rules, equipment information and operator contacts.', suggestionsFor(r));
+}
 
 // ---------- main entry ----------
 /**
@@ -572,11 +593,23 @@ function answerQuestion({ message, role, equipments = [], period = null }) {
   // 5. greeting only if nothing else matched
   if (hits(text, ['hi', 'hello', 'hey', 'namaste', 'good morning', 'good afternoon', 'good evening', 'hii', 'hiii']) > 0) return greeting(r);
 
-  // 6. out of scope
-  return reply(
-    'I can only help with this portal: booking slots, the booking period and quota, equipment and operator information, and how to use the pages. Could you rephrase your question, or pick one of these?',
-    suggestionsFor(r),
-  );
+  // 6. out of scope (fallback: true lets the controller try the optional AI helper)
+  return { ...reply(OUT_OF_SCOPE_TEXT, suggestionsFor(r)), fallback: true };
 }
 
-module.exports = { answerQuestion, normalize, findEquipment, TOPICS };
+// The portal guide as plain text for the optional AI helper: the same answers the
+// rule-based assistant gives, so both always agree. Role-specific topics only
+// appear for the roles they are meant for.
+function knowledgeText({ role, equipments, period }) {
+  const r = Number(role);
+  const ctx = { role: r, equipments: equipments || [], period };
+  return TOPICS
+    .filter((t) => !['thanks', 'help', 'samples'].includes(t.id) && (!t.roles || t.roles.includes(r)))
+    .map((t) => {
+      try { return `[${t.id}] ${String(t.answer(ctx).answer).replace(/\s+/g, ' ').slice(0, 700)}`; } catch (e) { return ''; }
+    })
+    .filter(Boolean)
+    .join('\n');
+}
+
+module.exports = { answerQuestion, normalize, findEquipment, TOPICS, knowledgeText, OUT_OF_SCOPE_TEXT, privacyReply, suggestionsFor };
