@@ -105,6 +105,7 @@ const getBookingReport = async (req, res) => {
         'equipmentName',
         'operatorName',
         'sampleCount',
+        'litres',
       ],
       order: [
         ['bookedDate', 'ASC'],

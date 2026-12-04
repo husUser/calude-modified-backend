@@ -17,8 +17,8 @@ const addEquipment = async (req, res) => {
   } = req.body;
 
   // Optional. Missing = a normal slot-table equipment (the original behaviour).
-  const type = bookingType === 'batch' ? 'batch' : 'normal';
-  if (bookingType && bookingType !== 'normal' && bookingType !== 'batch') {
+  const type = bookingType === 'batch' ? 'batch' : bookingType === 'amount' ? 'amount' : 'normal';
+  if (bookingType && bookingType !== 'normal' && bookingType !== 'batch' && bookingType !== 'amount') {
     return res.status(400).json({ message: 'Unknown booking type.' });
   }
   // A sample-batch equipment (CHNS) needs whole-number limits, because they
@@ -31,9 +31,19 @@ const addEquipment = async (req, res) => {
       });
     }
   }
+  // An amount-based equipment (MilliQ water) is booked in litres, so both
+  // limits are whole numbers of litres. It always uses the full list of slots.
+  if (type === 'amount') {
+    const whole = (v) => /^\d+$/.test(String(v ?? '').trim()) && Number(v) > 0;
+    if (!whole(maxSamples) || !whole(maxBookingsPerTwoWeeks)) {
+      return res.status(400).json({
+        message: 'For amount-based equipment, enter whole numbers (litres) for the per-booking limit and the professor quota.',
+      });
+    }
+  }
 
   // Optional. Missing / empty = full display (the original behaviour).
-  const slotCheck = normalizeBookingSlots(type === 'batch' ? null : bookingSlots);
+  const slotCheck = normalizeBookingSlots(type === 'normal' ? bookingSlots : null);
   if (slotCheck.error) {
     return res.status(400).json({ message: slotCheck.error });
   }

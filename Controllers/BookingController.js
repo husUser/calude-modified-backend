@@ -144,6 +144,12 @@ const bookEquipment = async (req, res) => {
       await t.rollback();
       return res.status(400).json({ message: "This equipment is booked by sample count, not by slot." });
     }
+    // Amount-based equipment (MilliQ water) is booked in litres through
+    // /api/amount/booking, not from the slot table.
+    if (equipment.bookingType === 'amount') {
+      await t.rollback();
+      return res.status(400).json({ message: "This equipment is booked by amount (litres), not from the slot table." });
+    }
 
     // A date blocked for this equipment (or for all equipment) cannot be
     // booked, whatever the client sent. Blocks repeat by month and day, the

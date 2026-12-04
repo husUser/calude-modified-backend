@@ -59,6 +59,7 @@ function buildReportRows({ createdBookings, user, professor, equipment }) {
     equipmentName: equipment.equipmentName,
     operatorName: equipment.operatorName || null,
     sampleCount: bk.sampleCount == null ? null : bk.sampleCount,
+    litres: bk.litres == null ? null : bk.litres,
   }));
 }
 

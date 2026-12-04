@@ -11,6 +11,7 @@ const {Notification} = require ('./Routers/Notification.js')
 const {ReportRouter} =require('./Routers/ReportRoute.js')
 const {AssistantRouter} =require('./Routers/AssistantRoute.js')
 const {BatchRouter} =require('./Routers/BatchRoute.js')
+const {AmountRouter} =require('./Routers/AmountRoute.js')
 
 // const {fileUploader}=require('./Routers/fileUploader.js')
 const AllRouters = express.Router();
@@ -27,6 +28,7 @@ AllRouters.use('/notification',Notification)
 AllRouters.use('/report',ReportRouter)
 AllRouters.use('/assistant',AssistantRouter)
 AllRouters.use('/batch',BatchRouter)
+AllRouters.use('/amount',AmountRouter)
 // AllRouters.use('/files',fileUploader)
 
 module.exports={AllRouters} 

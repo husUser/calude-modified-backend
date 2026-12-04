@@ -76,6 +76,15 @@ module.exports = (sequelize, DataTypes) => {
       type: DataTypes.UUID,
       allowNull: true,
     },
+    // Amount-based bookings only (MilliQ water). NULL for every other booking.
+    litres: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+    },
+    collectedAt: {
+      type: DataTypes.DATE,
+      allowNull: true,
+    },
     visibility: {
       type: DataTypes.BOOLEAN,
       allowNull: true,
